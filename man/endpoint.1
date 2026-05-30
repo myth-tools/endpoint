@@ -1,0 +1,852 @@
+.TH ENDPOINT 1 "2026-05-30" "endpoint 0.1.0" "Endpoint CLI Manual"
+.
+.SH NAME
+endpoint \- Free LLM Inference VPS on Kaggle
+.
+.SH SYNOPSIS
+.B endpoint
+.RI [ global-flags ]
+.I command
+.RI [ flags ]
+.RI [ arguments ]
+.br
+.B endpoint help
+.RI [ command ]
+.br
+.B endpoint
+.BR \-\-help | \-h
+.br
+.B endpoint
+.BR \-\-version | \-v
+.
+.SH DESCRIPTION
+Endpoint is a CLI tool that provisions a free, persistent, OpenAI-compatible LLM
+inference server on Kaggle's free infrastructure. It combines three components:
+.
+.PP
+1. A Kaggle notebook running \fBllama.cpp\fR (or \fBsd-server\fR for
+images/video) with automatic model loading from HuggingFace.
+.br
+2. A Cloudflare tunnel (trycloudflare.com) exposing the server via secure HTTPS,
+optionally proxied through a Cloudflare Worker for custom domains and rate
+limiting.
+.br
+3. A CLI managing the full lifecycle: boot, stop, monitor, pull models, update
+settings, and stream logs.
+.
+.PP
+No GPU is required. llama.cpp is highly optimized for CPU inference and runs on
+Kaggle's multi-core CPUs. Optional GPU (T4 x2, P100) and TPU (v5e-8)
+accelerators are available for larger models.
+.
+.SH GLOBAL FLAGS
+These flags are used before the subcommand and apply globally.
+.
+.TP
+.BR \-\-help ", " \-h
+Show the general help message listing all commands, accelerators, and examples.
+.
+.TP
+.BR \-\-version ", " \-v
+Show version and build information including CLI version, engine version, config
+path, and kernel ID.
+.
+.TP
+.BR \-g ", " \-\-gpu
+Enable GPU accelerator (Nvidia Tesla T4 x2). Supports models up to 70B
+parameters. Mutually exclusive with \fB\-\-tpu\fR.
+.br
+Kaggle GPU quota: 30 hours per week.
+.
+.TP
+.BR \-t ", " \-\-tpu
+Enable TPU accelerator (TPU v5e-8). Supports models up to 100B parameters.
+Mutually exclusive with \fB\-\-gpu\fR.
+.br
+Kaggle TPU quota: 20 hours per week.
+.
+.PP
+Accelerators summary:
+.RS
+.TP 24
+\fB(default)\fR  CPU only          Up to 20B params, unlimited hours
+.TP
+\fB\-\-gpu\fR     GPU T4 x2         Up to 70B params, 30h/week
+.TP
+\fB\-\-tpu\fR     TPU v5e-8        Up to 100B params, 20h/week
+.RE
+.
+.SH COMMANDS
+.
+.SS Lifecycle
+.
+.TP
+.B boot
+Deploy the LLM VPS to Kaggle. Guides you through interactive model selection
+with real-time HuggingFace metadata (model type, context length, available GGUF
+files), model configuration (max_tokens, temperature, top_p, context_length),
+then builds and pushes the notebook to Kaggle.
+.
+Use case: Starting a fresh inference session. Run this first after
+configuration. The \fB\-\-gpu\fR or \fB\-\-tpu\fR global flags can be used to
+select accelerators.
+.
+.RS
+.TP 20
+.B \-\-no-watch
+Build and push without streaming status signals. Useful for CI/CD or when
+running in background.
+.TP
+.B \-\-p100
+Use P100 GPU accelerator instead of the default T4 x2. Supports models up to
+40B parameters.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint boot
+endpoint boot \-\-gpu
+endpoint boot \-\-tpu \-\-no-watch
+endpoint boot \-\-p100
+.fi
+.RE
+.
+.TP
+.B stop
+Stop the running VPS instance. Sends a SIGKILL signal via ntfy.sh, deletes the
+Kaggle kernel, and clears cached tunnel URL and API key.
+.
+Use case: Tear down the VPS when done to free Kaggle resources and prevent idle
+charges.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint stop
+.fi
+.RE
+.
+.TP
+.B status
+Show kernel state, tunnel URL, and deployed models. Uses cached data with
+background refresh for instant response.
+.
+Use case: Quickly check whether your VPS is running, what models are deployed,
+and get quick-access links to logs, base-url, and stop commands.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint status
+.fi
+.RE
+.
+.TP
+.B watch
+Stream boot and engine status signals in real-time via ntfy.sh. Connects to the
+signal topic and prints all status updates until interrupted.
+.
+Use case: Monitor deployment progress in a separate terminal while running
+\fBendpoint boot \-\-no-watch\fR.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint watch
+.fi
+.RE
+.
+.TP
+.B kill-all
+Terminate all running Kaggle kernels. Lists active kernels grouped by status,
+asks for confirmation (unless \fB\-\-yes\fR is passed), then stops them in
+parallel using ThreadPoolExecutor.
+.
+Use case: Clean slate - stop every running Kaggle kernel when you have multiple
+stale sessions or need to free quota.
+.
+.RS
+.TP 20
+.BR \-\-yes ", " \-y
+Skip the interactive confirmation prompt. Useful for scripts and automation.
+.TP
+.B \-\-all
+Also delete inactive (completed/error) kernels after stopping all active ones.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint kill-all
+endpoint kill-all \-\-yes
+endpoint kill-all \-\-yes \-\-all
+.fi
+.RE
+.
+.SS API
+.
+.TP
+.B base-url
+Show the API endpoint URL with ready-to-use curl examples for chat
+completions, embeddings, model listing, and authentication.
+.
+Use case: Get the URL and auth header needed to call the API from curl, Python
+(OpenAI SDK, LangChain), or any OpenAI-compatible client.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint base-url
+.fi
+.RE
+.
+.TP
+.B connect
+Test API connectivity by querying \fB/v1/models\fR. Prints the raw JSON
+response on success, or a descriptive error message if the VPS is offline.
+.
+Use case: Quick health check - verify the VPS API is responding before sending
+inference requests.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint connect
+.fi
+.RE
+.
+.TP
+.B logs
+Stream real-time VPS engine logs via Server-Sent Events (SSE) from the
+\fB/v1/logs/stream\fR endpoint. Press Ctrl+C to stop.
+.
+Use case: Debug model loading, monitor inference requests, troubleshoot errors
+on the VPS in real-time.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint logs
+.fi
+.RE
+.
+.SS Model Management
+.
+.TP
+.B models
+List deployed models on the VPS. Without flags, queries the running VPS API
+for its current model roster.
+.
+Use case: See what models are available for inference, verify a model was
+pulled successfully, or inspect model metadata (type, context, reasoning).
+.
+.RS
+.TP 20
+.BR \-\-builtin ", " \-b
+Show built-in models from the local config file instead of querying the VPS.
+Useful when the VPS is offline.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint models
+endpoint models \-\-builtin
+.fi
+.RE
+.
+.TP
+.BI pull " [model]"
+Pull a GGUF model from HuggingFace onto the VPS. The model is downloaded in the
+background; track progress with \fBendpoint logs\fR.
+.
+Use case: Add a new model (fine-tune, larger/smaller variant, different model
+family) without re-deploying the VPS.
+.
+Argument:
+.RS
+.TP 20
+.I model
+HuggingFace model ID, e.g. \fBQwen/Qwen2.5-1.5B-Instruct-GGUF\fR. If omitted,
+prompts interactively.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint pull Qwen/Qwen2.5-1.5B-Instruct-GGUF
+endpoint pull
+.fi
+.RE
+.
+.TP
+.BI remove " [model]"
+Remove a deployed model from the VPS storage to free disk space.
+.
+Use case: Free up storage on the VPS by removing unused models, or replace a
+model with a different quantization.
+.
+Argument:
+.RS
+.TP 20
+.I model
+Model ID to remove. If omitted, prompts interactively.
+.RE
+.
+Example:
+.RS
+.nf
+endpoint remove Qwen/Qwen2.5-1.5B-Instruct-GGUF
+.fi
+.RE
+.
+.TP
+.BR settings " [" action " [" key " [" value "]]]"
+View or update engine parameters on the running VPS. Without arguments, prints
+all current settings in JSON format.
+.
+Use case: Tweak inference parameters (temperature, context length, threads,
+flash attention) without restarting the VPS.
+.
+Arguments:
+.RS
+.TP 20
+.I action
+Action to perform: \fBupdate\fR to change a setting, or omit to view all
+settings.
+.TP
+.I key
+Setting key when using \fBupdate\fR action. See SUPPORTED SETTINGS below.
+.TP
+.I value
+New value for the setting key.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint settings
+endpoint settings update temperature 0.3
+endpoint settings update flash_attn true
+endpoint settings update context_length 16384
+endpoint settings update threads 8
+endpoint settings update ngl 999
+.fi
+.RE
+.
+.SS Configuration
+.
+.TP
+.B init
+Interactive setup wizard for first-time configuration. Prompts for Kaggle
+username, kernel slug, and default model selection. Creates
+\fI~/.config/endpoint/endpoint-config.yaml\fR.
+.
+Use case: First-time setup - generates the configuration file interactively
+without needing to edit YAML manually.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint init
+.fi
+.RE
+.
+.TP
+.B doctor
+Run system diagnostics. Checks for required CLI tools (kaggle, curl, jq, git),
+Python modules (yaml), Kaggle API token validity, config status, and proxy
+health.
+.
+Use case: Verify your environment is ready before deploying, or diagnose issues
+when something isn't working.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint doctor
+.fi
+.RE
+.
+.TP
+.B register
+Register the tunnel URL with the Cloudflare proxy. Fetches the API key from the
+running engine and registers it so the proxy forwards requests.
+.
+Use case: After booting, if proxy registration failed or needs to be re-done
+(e.g., tunnel URL changed, proxy restarted).
+.
+.RS
+.TP 20
+.BR \-\-force ", " \-f
+Skip the proxy health check and register anyway. Useful if the proxy is
+temporarily unreachable.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint register
+endpoint register \-\-force
+.fi
+.RE
+.
+.TP
+.B provider-config
+Show Myth Org provider identity, live API key, and deployed models from the VPS
+with metadata (context length, type, reasoning capability). Optionally filter by
+model name and see usage examples.
+.
+Use case: Inspect provider details for integration with OpenAI-compatible
+clients, or get ready-to-use curl/Python examples for a specific model.
+.
+.RS
+.TP 20
+.BR \-\-model ", " \-m \fIfilter\fR
+Filter displayed models by exact name, prefix, or substring match. When a match
+is found, shows usage examples (curl, Python SDK, LangChain) for that model.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint provider-config
+endpoint provider-config \-\-model Qwen
+endpoint provider-config \-\-model Qwen2.5-Coder
+.fi
+.RE
+.
+.TP
+.BR autocomplete " [shell]"
+Install shell completion for bash or zsh. Appends the completion function to
+\fI~/.bashrc\fR or \fI~/.zshrc\fR. After installation, restart your shell or
+source the rc file.
+.
+Use case: Enable tab-completion for all endpoint commands, subcommands, and
+flags in your shell.
+.
+Argument:
+.RS
+.TP 20
+.I shell
+Shell type: \fBbash\fR (default) or \fBzsh\fR.
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint autocomplete
+endpoint autocomplete zsh
+source ~/.zshrc
+.fi
+.RE
+.
+.TP
+.BR help " [command]"
+Show detailed help for a specific command including use case, all flags,
+arguments, examples, and related commands. Without arguments, prints the
+general help.
+.
+Use case: Quick reference for a command's usage without checking the full
+documentation or web.
+.
+Argument:
+.RS
+.TP 20
+.I command
+Command name to get help for (e.g. boot, kill-all, settings).
+.RE
+.
+Examples:
+.RS
+.nf
+endpoint help
+endpoint help boot
+endpoint help kill-all
+endpoint help settings
+.fi
+.RE
+.
+.TP
+.B version
+Show version and build information including CLI version, engine version, config
+file path, and associated Kaggle kernel ID.
+.
+Use case: Verify which version of Endpoint you have installed and confirm the
+active configuration.
+.
+Flags: None.
+.
+Example:
+.RS
+.nf
+endpoint version
+.fi
+.RE
+.
+.SS General
+These commands are listed above under their functional category.
+.
+.SH SUPPORTED SETTINGS
+The following keys can be used with \fBendpoint settings update <key> <value>\fR:
+.
+.TP
+.B context_length
+Context window size in tokens. Default: auto-detected from model metadata.
+Type: integer.
+.TP
+.B batch_size
+Batch size for prompt processing. Default: auto-calculated from context length.
+Type: integer.
+.TP
+.B threads
+Number of CPU threads for inference. Default: auto-detected (CPU count).
+Type: integer.
+.TP
+.B temperature
+Sampling temperature. Range: 0.0 to 2.0. Default: 0.7. Type: float.
+.TP
+.B top_p
+Nucleus sampling threshold. Range: 0.0 to 1.0. Default: 0.95. Type: float.
+.TP
+.B top_k
+Top-K sampling. Default: 40. Type: integer.
+.TP
+.B repeat_penalty
+Repetition penalty. 1.0 = no penalty. Default: 1.1. Type: float.
+.TP
+.B min_p
+Min-P sampling threshold. Default: 0.0 (disabled). Type: float.
+.TP
+.B typical_p
+Typical sampling threshold. Default: 0.0 (disabled). Type: float.
+.TP
+.B flash_attn
+Enable flash attention for reduced VRAM usage. Values: true/false.
+Type: boolean.
+.TP
+.B max_tokens
+Maximum tokens to generate. Default: equals context_length.
+Type: integer.
+.TP
+.B ngl
+Number of GPU layers to offload. 0 = CPU only, 999 = offload all layers.
+Default: depends on accelerator. Type: integer.
+.TP
+.B mlock
+Lock model in physical RAM to prevent swapping. Values: true/false.
+Type: boolean.
+.TP
+.B no_mmap
+Disable memory-mapped model loading. Values: true/false. Type: boolean.
+.TP
+.B cache_size
+KV cache size. 0 = auto. Type: integer.
+.TP
+.B ignore_eos
+Ignore end-of-sequence token, allowing generation to continue past EOS.
+Values: true/false. Type: boolean.
+.TP
+.B seed
+Random seed for reproducible generation. 0 = random. Type: integer.
+.TP
+.B presence_penalty
+Presence penalty. Range: -2.0 to 2.0. Type: float.
+.TP
+.B frequency_penalty
+Frequency penalty. Range: -2.0 to 2.0. Type: float.
+.
+.SH ACCELERATORS
+.TP
+CPU (default)
+No flags needed. Supports models up to 20B parameters. Unlimited usage hours.
+.TP
+GPU T4 x2
+\fB\-\-gpu\fR or \fB\-g\fR. Supports models up to 70B parameters.
+Kaggle quota: 30 hours per week. For P100 (40B max), use \fB\-\-p100\fR.
+.TP
+TPU v5e-8
+\fB\-\-tpu\fR or \fB\-t\fR. Supports models up to 100B parameters.
+Kaggle quota: 20 hours per week.
+.
+.SH ENVIRONMENT
+.TP
+.B KAGGLE_API_TOKEN
+Kaggle API token (starts with \fBkgat_\fR). Required if
+\fI~/.kaggle/kaggle.json\fR is not present.
+.TP
+.B ENDPOINT_API_KEY
+Engine API key. Auto-set by the CLI during boot. Used for API authentication.
+.TP
+.B CONFIG
+Path to a YAML configuration file. Overrides all other config paths.
+Default: \fI~/.config/endpoint/endpoint-config.yaml\fR
+.TP
+.B HF_TOKEN
+HuggingFace token for downloading gated (private) models.
+.TP
+.B LLM_IDLE_TIMEOUT
+Idle shutdown timeout in seconds. Default: 3600 (1 hour). Set to 0 to disable.
+.TP
+.B RATE_LIMIT
+Enable rate limiting on the engine. Set to \fB1\fR, \fBtrue\fR, or \fByes\fR.
+Default: 1 (enabled). Limits to 10 requests/second per IP.
+.TP
+.B LLM_DEBUG
+Enable verbose error messages in API responses. Helpful for debugging model
+loading issues.
+.TP
+.B SESSION_ID
+Session identifier for signal topics. Default: "default".
+.TP
+.B LLAMA_PORT
+Internal llama.cpp server port. Default: 8080.
+.TP
+.B SD_PORT
+Internal sd-server port (image/video generation). Default: 8081.
+.TP
+.B ENGINE_PORT
+FastAPI engine server port. Default: 5003.
+.TP
+.B LLM_ACCELERATOR
+Accelerator type override. Values: cpu, gpu_t4, gpu_p100, tpu.
+.TP
+.B LLM_CONTEXT_LEN
+Override context length at engine startup.
+.TP
+.B LLM_BATCH_SIZE
+Override batch size at engine startup.
+.TP
+.B LLM_MAX_TOKENS
+Override max tokens at engine startup.
+.TP
+.B LLM_NGL
+Override GPU layers at engine startup.
+.TP
+.B LLM_TENSOR_SPLIT
+Override tensor split for multi-GPU at engine startup.
+.TP
+.B DEFAULT_MODEL
+Override default model ID at engine startup.
+.TP
+.B DEFAULT_MODEL_FILE
+Override default model filename at engine startup.
+.TP
+.B MODEL_TYPE
+Override model type at engine startup. Values: text, image, video, multimodal,
+embeddings, voice.
+.
+.SH FILES
+.TP
+.I ~/.config/endpoint/endpoint-config.yaml
+User configuration file. Created by \fBendpoint init\fR. Contains identity,
+engine, LLM, image, video, proxy, signal, package, and model settings.
+.TP
+.I ./endpoint-config.yaml
+Local (project-root) configuration override with highest precedence.
+Gitignored.
+.TP
+.I ~/.kaggle/kaggle.json
+Kaggle API credentials file. Must contain \fB{"username":"...","key":"..."}\fR.
+Alternative to the \fBKAGGLE_API_TOKEN\fR environment variable.
+.TP
+.I /tmp/.endpoint_cache_dir/
+Private cache directory (mode 0700) for tunnel URL and API key. Cleared on
+\fBendpoint stop\fR.
+.TP
+.I /tmp/.endpoint_checked
+Kaggle CLI check cache. Used to avoid repeated CLI availability checks.
+1-hour TTL.
+.TP
+.I /tmp/.endpoint_provisioned
+Notebook provisioning flag. Written on the VPS after initial setup completes.
+.
+.SH EXAMPLES
+.TP
+Initial setup:
+.RS
+.nf
+export KAGGLE_API_TOKEN='kgat_xxxx'
+endpoint init
+endpoint doctor
+.fi
+.RE
+.TP
+Deploy with CPU (free, unlimited):
+.RS
+.nf
+endpoint boot
+.fi
+.RE
+.TP
+Deploy with GPU (T4 x2, up to 70B params):
+.RS
+.nf
+endpoint boot \-\-gpu
+.fi
+.RE
+.TP
+Deploy with TPU (v5e-8, up to 100B params):
+.RS
+.nf
+endpoint boot \-\-tpu
+.fi
+.RE
+.TP
+Get API endpoint and test connectivity:
+.RS
+.nf
+endpoint base-url
+endpoint connect
+.fi
+.RE
+.TP
+Chat completion using curl:
+.RS
+.nf
+curl \-X POST $(endpoint base-url | grep http | head -1)/v1/chat/completions \\
+  \-H "Content-Type: application/json" \\
+  \-H "Authorization: Bearer $(endpoint register 2>&1 | grep Key | awk '{print $NF}')" \\
+  \-d '{"model":"default","messages":[{"role":"user","content":"Hello"}],"stream":true}'
+.fi
+.RE
+.TP
+Chat completion using Python (OpenAI SDK):
+.RS
+.nf
+from openai import OpenAI
+client = OpenAI(
+    base_url="https://your-tunnel.trycloudflare.com/v1",
+    api_key="sk-xxxx",
+)
+response = client.chat.completions.create(
+    model="default",
+    messages=[{"role": "user", "content": "Hello"}],
+    stream=True,
+)
+for chunk in response:
+    print(chunk.choices[0].delta.content or "", end="")
+.fi
+.RE
+.TP
+Pull a new model and list deployed models:
+.RS
+.nf
+endpoint pull Qwen/Qwen2.5-1.5B-Instruct-GGUF
+endpoint models
+.fi
+.RE
+.TP
+Tune inference parameters:
+.RS
+.nf
+endpoint settings update temperature 0.3
+endpoint settings update flash_attn true
+endpoint settings update context_length 16384
+.fi
+.RE
+.TP
+Monitor and stop:
+.RS
+.nf
+endpoint logs
+endpoint stop
+endpoint kill-all \-\-yes
+.fi
+.RE
+.TP
+Run directly without installation:
+.RS
+.nf
+uvx endpoint boot
+.fi
+.RE
+.
+.SH EXIT STATUS
+.TP
+0
+Success. Command completed without errors.
+.TP
+1
+General error. Possible causes: missing configuration file, Kaggle CLI not
+found, API request failure, model validation error, VPS offline, or invalid
+input.
+.TP
+130
+Interrupted by user (Ctrl+C) during boot or streaming operations.
+.
+.SH CONFIGURATION SCHEMA
+The YAML configuration file supports the following top-level sections:
+.TP
+.B identity
+Kaggle username, kernel slug, and API key.
+.TP
+.B engine
+Engine version, port, and accelerator type.
+.TP
+.B llm
+Inference parameters: context_length, batch_size, threads, temperature, top_p,
+top_k, flash_attn, max_tokens, repeat_penalty, ngl, mlock, no_mmap, and more.
+.TP
+.B image
+Image generation settings: port, steps, cfg_scale, width, height, sampler.
+.TP
+.B video
+Video generation settings: port, fps, frames, cfg_scale, steps.
+.TP
+.B proxy
+Cloudflare proxy configuration: enabled, domain, URL, register/unregister
+endpoints.
+.TP
+.B signal
+ntfy.sh signal topic prefix for CLI-to-notebook communication.
+.TP
+.B packages
+System (apt) and Python (pip) packages to install on the VPS.
+.TP
+.B models
+List of model definitions with name, HuggingFace repo, file, size, and
+per-model parameters.
+.
+.SH BUGS
+Report bugs and feature requests at:
+.br
+https://github.com/shesher/endpoint/issues
+.
+.SH AUTHOR
+Shesher Hasan <contact@shesher.work.gd>
+.br
+https://github.com/shesher
+.
+.SH LICENSE
+GNU General Public License v3.0 or later.
+.br
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation.
+.
+.SH "SEE ALSO"
+.BR kaggle (1),
+.BR llama-server (1),
+.BR sd-server (1),
+.BR cloudflared (1),
+.BR huggingface-cli (1),
+.BR uv (1),
+.BR python (1)
