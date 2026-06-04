@@ -1,0 +1,15 @@
+# Endpoint Engine Binaries
+# Build profile: CPU + GPU
+# These pre-built binaries are downloaded at boot time.
+# No compile step needed — fast boot.
+
+DATASET_REF=mohammadhasanulislam/endpoint-engines
+DATASET_URL=https://www.kaggle.com/datasets/mohammadhasanulislam/endpoint-engines
+
+# Variants included:
+#   llama-server-cpu          — CPU text (AVX2, 2x Xeon, 32 GB RAM)
+#   llama-server-cuda         — GPU text (CUDA 12.x, T4/P100)
+#   sd-server-cuda            — GPU image/video (CUDA 12.x, T4/P100)
+#
+# TPU engines (SGLang, JAX+Diffusers) are pip-installed
+# at boot time — no compiled binaries needed.

@@ -1,0 +1,176 @@
+# ═══════════════════════════════════════════════════════════════
+# Endpoint — Master Configuration File (Example)
+# ───────────────────────────────────────────────────────────────
+# Copy this file to endpoint-config.yaml and fill in your real values.
+#
+#   cp llm-config.example.yaml endpoint-config.yaml
+#
+# The actual endpoint-config.yaml is gitignored to keep production
+# secrets (API key, Kaggle username) out of the repository.
+#
+# Location precedence:
+#   1. Bundled:   <package>/endpoint/data/endpoint-config.yaml
+#   2. User:      ~/.config/endpoint/endpoint-config.yaml
+#   3. Dev copy:  ./endpoint-config.yaml (repo root)
+# ═══════════════════════════════════════════════════════════════
+
+
+# ═══════════════════════════════════════════════════════════════
+# Default Model
+# ═══════════════════════════════════════════════════════════════
+# Model automatically loaded when the engine starts.
+# Leave empty to start without a model (upload one later).
+
+default_model: 'bartowski/Qwen2.5-Coder-3B-Instruct-abliterated-GGUF'
+default_model_file: 'Qwen2.5-Coder-3B-Instruct-abliterated-Q4_K_M.gguf'
+default_model_index: 0   # 0-based index into the models list below
+
+
+# ═══════════════════════════════════════════════════════════════
+# Engine
+# ═══════════════════════════════════════════════════════════════
+# FastAPI server configuration for the inference engine.
+
+engine:
+  engine_port: 5003
+  version: 0.1.1
+  engine_dataset_ref: 'mohammadhasanulislam/endpoint-engines'
+
+
+# ═══════════════════════════════════════════════════════════════
+# Identity & Authentication
+# ═══════════════════════════════════════════════════════════════
+# Your Kaggle account and the API key used to authenticate
+# requests to the proxy (not the inference API itself).
+# ⚠ These must be set to your own values before running endpoint.
+
+identity:
+  api_key: REPLACE_WITH_YOUR_API_KEY
+  kaggle_username: REPLACE_WITH_YOUR_KAGGLE_USERNAME
+  kernel_slug: endpoint-engine    # Can customise to avoid collisions
+
+
+# ═══════════════════════════════════════════════════════════════
+# HuggingFace
+# ═══════════════════════════════════════════════════════════════
+# Optional HuggingFace access token for higher download rate
+# limits and access to gated models. Get a "Read" token from:
+#   https://huggingface.co/settings/tokens
+# The CLI auto-saves it here from $HF_TOKEN on first run.
+# Without it, public models still work fine.
+
+huggingface:
+  token: ''
+
+
+# ═══════════════════════════════════════════════════════════════
+# LLM Inference Parameters
+# ═══════════════════════════════════════════════════════════════
+# These are sent to llama.cpp at boot. Can be overridden at
+# runtime via:  endpoint settings update <key> <value>
+
+llm:
+  port: 8080                   # llama.cpp server port (internal)
+  flash_attn: true             # Enable flash attention (faster)
+  temperature: 0.7             # Sampling temperature
+  top_p: 0.95                  # Nucleus sampling threshold
+  top_k: 40                    # Top-K sampling
+  repeat_penalty: 1.1          # Repetition penalty
+  chat_template: ''            # Override Jinja2 chat template (empty = use model's built-in)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Image Generation Parameters (sd-server)
+# ═══════════════════════════════════════════════════════════════
+# These are sent to stable-diffusion.cpp at boot for image models
+# (Flux, SD, Z-Image, etc.). Can be overridden at runtime via:
+#   endpoint settings update <key> <value>
+
+image:
+  port: 8081                   # sd-server port (internal)
+  steps: 20                    # Default denoising steps
+  cfg_scale: 7.0               # Classifier-free guidance scale
+  width: 1024                  # Default output width
+  height: 1024                 # Default output height
+  sampler: euler               # Default sampler (euler, euler_a, dpmpp_2m, etc.)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Video Generation Parameters (sd-server)
+# ═══════════════════════════════════════════════════════════════
+# These are sent to stable-diffusion.cpp at boot for video models
+# (Wan2.1, Wan2.2, LTX-2.3). Video models need separate VAE and
+# T5 encoder files auto-downloaded alongside the diffusion model.
+#
+# FPS and frames are defaults; overridable at request time via:
+#   POST /v1/video/generations
+# or via:  endpoint settings update <key> <value>
+
+video:
+  port: 8081                   # sd-server port (shared with image)
+  fps: 12                      # Default frames per second
+  frames: 41                   # Default total frames (~3.5s at 12fps)
+  cfg_scale: 5.0               # Classifier-free guidance scale (lower for video)
+  steps: 20                    # Default denoising steps
+  sampler: euler               # Default sampler
+
+
+# ═══════════════════════════════════════════════════════════════
+# Built-In Models
+# ═══════════════════════════════════════════════════════════════
+# List of GGUF models available for deployment. The CLI uses
+# these to populate `endpoint models --builtin`. Models are
+# downloaded from HuggingFace on demand.
+
+models:
+  - hf_file: Qwen2.5-Coder-3B-Instruct-abliterated-Q4_K_M.gguf
+    hf_repo: bartowski/Qwen2.5-Coder-3B-Instruct-abliterated-GGUF
+    name: Qwen2.5-Coder-3B-Instruct (Abliterated)
+    temperature: 0.7
+    top_p: 0.95
+    top_k: 40
+
+
+# ═══════════════════════════════════════════════════════════════
+# System & Python Packages
+# ═══════════════════════════════════════════════════════════════
+# Installed on the Kaggle VPS during boot (Stage 0).
+
+packages:
+  python:
+    - huggingface_hub
+    - requests
+    - fastapi
+    - uvicorn[standard]
+    - pydantic
+  system:
+    - curl
+    - wget
+    - tar
+    - jq
+    - python3-dev
+    - pip
+
+
+# ═══════════════════════════════════════════════════════════════
+# Cloudflare Proxy
+# ═══════════════════════════════════════════════════════════════
+# Routes public API requests to the user's cloudflared tunnel.
+
+proxy:
+  enabled: true
+  domain: api.endpoint.dpdns.org
+  url: https://api.endpoint.dpdns.org
+  base_url: https://api.endpoint.dpdns.org/v1
+  register_url: https://api.endpoint.dpdns.org/__register
+  unregister_url: https://api.endpoint.dpdns.org/__unregister
+
+
+# ═══════════════════════════════════════════════════════════════
+# Signal / Notification
+# ═══════════════════════════════════════════════════════════════
+# Used by the CLI to receive real-time status updates from the
+# Kaggle notebook via ntfy.sh pub/sub.
+
+signal:
+  topic_prefix: endpoint
