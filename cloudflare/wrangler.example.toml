@@ -1,0 +1,44 @@
+# ═══════════════════════════════════════════════════════════════
+# Endpoint — Cloudflare Worker Config (Example)
+# ───────────────────────────────────────────────────────────────
+# Copy this file to wrangler.toml and fill in your real values.
+#
+#   cp cloudflare/wrangler.example.toml cloudflare/wrangler.toml
+#
+# The actual wrangler.toml is gitignored to keep production
+# secrets (KV namespace ID, zone ID) out of the repository.
+# ═══════════════════════════════════════════════════════════════
+
+name = "endpoint-proxy"
+main = "proxy-worker.js"
+compatibility_date = "2026-05-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# ─── KV Namespace Bindings ───────────────────────────────────────
+# Auto-created by deploy.py. To recreate:
+#   wrangler kv namespace create "ENDPOINT_PROXY_TUNNEL_MAP"
+kv_namespaces = [
+  { binding = "TUNNEL_MAP", id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID" }
+]
+
+# ─── Routes ────────────────────────────────────────────────────
+# Traffic to api.endpoint.dpdns.org is routed to this Worker.
+routes = [
+  { pattern = "api.endpoint.dpdns.org/*", zone_id = "REPLACE_WITH_YOUR_ZONE_ID" }
+]
+
+# ─── Observability / Logging ───────────────────────────────────
+# Enables live tail, logpush, and Workers observability dashboard.
+# head_sampling_rate: 1 = log all requests (may incur costs at scale).
+# For high-traffic deployments, reduce to 0.1 (10% sample).
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# ─── Deployment Commands (for reference) ──────────────────────
+# Deploy:  wrangler deploy
+# Remove:  wrangler delete
+# KV:      wrangler kv namespace list
+# Logs:    wrangler tail
+# Observability dashboard: https://dash.cloudflare.com/?to=/:account/workers/observability

@@ -1,0 +1,231 @@
+# ═══════════════════════════════════════════════════════════════
+# Endpoint — Free Open-Source LLM VPS on Kaggle
+# ───────────────────────────────────────────────────────────────
+# PyPI package configuration. Built with Hatchling.
+# ═══════════════════════════════════════════════════════════════
+
+# ── Build System ──────────────────────────────────────────────
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Project Metadata
+# ═══════════════════════════════════════════════════════════════
+
+[project]
+name = "endpoint-vps"
+version = "0.1.2"
+description = "Free Open-Source LLM VPS — Ultra-Fast Inference on Kaggle"
+readme = "README.md"
+requires-python = ">=3.11"
+
+# ── License ───────────────────────────────────────────────────
+# SPDX identifier (GPL-3.0-or-later) — must match the LICENSE file.
+license = {text = "GPL-3.0-or-later"}
+
+# ── Authors & Maintainers ─────────────────────────────────────
+authors = [
+    {name = "Shesher Hasan", email = "contact@shesher.work.gd"},
+    {name = "Myth Org"},
+]
+maintainers = [
+    {name = "Shesher Hasan", email = "contact@shesher.work.gd"},
+    {name = "Myth Org"},
+]
+
+# ── Classifiers & Keywords ────────────────────────────────────
+# PyPI trove classifiers — used for discoverability on pypi.org.
+keywords = [
+    "kaggle", "vps", "llm", "llama.cpp", "openai",
+    "inference", "cloud", "endpoint",
+]
+classifiers = [
+    # Status
+    "Development Status :: 4 - Beta",
+    # Environment
+    "Environment :: Console",
+    "Framework :: FastAPI",
+    # Audience
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    # License
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    # Platform
+    "Operating System :: OS Independent",
+    # Python versions supported
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    # Topic
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+
+# ═══════════════════════════════════════════════════════════════
+# Dependencies
+# ═══════════════════════════════════════════════════════════════
+
+# ── Core (always installed) ───────────────────────────────────
+# These are required by the CLI (`endpoint` / `llm` commands).
+dependencies = [
+    "requests>=2.34.2",
+    "pyyaml>=6.0.3",
+    "kaggle>=2.2.1",
+    "rich>=15.0.0",
+    "jsonschema>=4.17.3,<4.18",
+]
+
+# ── Optional Extras ───────────────────────────────────────────
+[project.optional-dependencies]
+# Engine dependencies — only needed to run the FastAPI inference
+# server locally (normally runs on Kaggle). Install with:
+#   pip install endpoint[engine]
+engine = [
+    "fastapi>=0.136.3",
+    "uvicorn[standard]>=0.49.0",
+    "pydantic>=2.13.4",
+    "huggingface-hub>=1.17.0",
+    "numpy>=2.4.6",
+    "jax>=0.10.1",
+]
+# Development dependencies — for running the audit suite.
+# Install with:  pip install endpoint[dev]
+dev = [
+    "ruff>=0.15.15",
+    "mypy>=2.1.0",
+    "pytest>=9.0.3",
+    "types-requests>=2.33.0.20260518",
+    "types-pyyaml>=6.0.12.20260518",
+    "bandit>=1.9.4",
+]
+
+
+# ═══════════════════════════════════════════════════════════════
+# Project URLs
+# ═══════════════════════════════════════════════════════════════
+
+[project.urls]
+Homepage = "https://github.com/myth-tools/endpoint"
+Documentation = "https://github.com/myth-tools/endpoint#readme"
+Source = "https://github.com/myth-tools/endpoint"
+Issues = "https://github.com/myth-tools/endpoint/issues"
+Changelog = "https://github.com/myth-tools/endpoint/releases"
+Funding = "https://github.com/sponsors/myth-tools"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Console Scripts (Entry Points)
+# ═══════════════════════════════════════════════════════════════
+# These become globally available CLI commands after installation.
+
+[project.scripts]
+endpoint = "endpoint.main:main"                       # Primary CLI command
+lint = "scripts.lint:main"                            # Run lint + test suite
+endpoint-build = "scripts.master_build_notebook:main"  # Regenerate Kaggle notebook
+endpoint-lint = "scripts.lint:main"                   # Run lint + test suite
+endpoint-sync = "scripts.update_and_embed:main"       # Sync engine payloads
+endpoint-release = "scripts.release:main"             # Build & publish release
+cloudflare-deploy = "cloudflare.deploy:main"          # Deploy proxy worker
+
+
+# ═══════════════════════════════════════════════════════════════
+# Tool: uv
+# ═══════════════════════════════════════════════════════════════
+
+[tool.uv]
+managed = true
+
+
+# ═══════════════════════════════════════════════════════════════
+# Tool: Ruff (linter + formatter)
+# ═══════════════════════════════════════════════════════════════
+
+[tool.ruff]
+cache-dir = "/tmp/.ruff_cache"
+line-length = 88
+target-version = "py311"
+exclude = [".venv"]
+
+# ── Lint Rules ────────────────────────────────────────────────
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "PL", "RSE", "RUF", "B", "C4"]
+ignore = ["PLR0913", "PLR0915", "PLR2004", "PLC0415", "PLW0603", "E501"]
+
+[tool.ruff.lint.pylint]
+max-branches = 30
+
+# ── Per-File Overrides ────────────────────────────────────────
+[tool.ruff.lint.per-file-ignores]
+"scripts/master_build_notebook.py" = ["E501"]   # Long notebook source lines
+"scripts/lint.py" = ["E501"]                    # Docstring/help text width
+"scripts/release.py" = ["E501"]                 # URL strings
+"engine/engine.py" = ["E501"]                   # Long strings in engine
+"engine/__init__.py" = ["N999"]                 # Module name with hyphen
+"engine/models_config.py" = ["PLR0911"]         # Many return statements
+
+# ── Import Sorting (isort) ────────────────────────────────────
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["cloudflare", "engine", "scripts", "endpoint"]
+
+
+# ═══════════════════════════════════════════════════════════════
+# Tool: Mypy (static type checker)
+# ═══════════════════════════════════════════════════════════════
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+exclude = ["engine", ".venv", "notes"]
+cache_dir = "/tmp/.mypy_cache"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Build: Wheel
+# ═══════════════════════════════════════════════════════════════
+# Controls what goes into the .whl file installed by pip.
+
+[tool.hatch.build.targets.wheel]
+packages = ["cloudflare", "engine", "scripts", "endpoint"]
+
+# Force-include files from outside the package tree.
+[tool.hatch.build.targets.wheel.force-include]
+"man/endpoint.1" = "endpoint/data/endpoint.1"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Build: Source Distribution (sdist)
+# ═══════════════════════════════════════════════════════════════
+# Controls what goes into the .tar.gz uploaded to PyPI.
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/endpoint-config.yaml",
+    "/Makefile",
+    "/man",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+    "/endpoint",
+    "/scripts",
+    "/engine",
+    "/cloudflare",
+    "/tests",
+    "/.env.example",
+    "/.gitattributes",
+]
+
+
+# ═══════════════════════════════════════════════════════════════
+# Tool: Pytest
+# ═══════════════════════════════════════════════════════════════
+
+[tool.pytest.ini_options]
+cache_dir = "/tmp/.pytest_cache"
+testpaths = ["tests"]
+python_files = "*_test.py"
