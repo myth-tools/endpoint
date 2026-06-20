@@ -157,7 +157,7 @@ def publish_github(version: str, artifacts: list[str]) -> None:
         fail("Set GITHUB_REPO env var (e.g. 'user/repo').")
 
     subprocess.run(["git", "fetch"], cwd=REPO_ROOT, check=False)
-    run(["git", "add", "-u"], cwd=REPO_ROOT)
+    run(["git", "add", "-A"], cwd=REPO_ROOT)
     result = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=REPO_ROOT,
@@ -166,7 +166,11 @@ def publish_github(version: str, artifacts: list[str]) -> None:
         check=False,
     )
     if result.stdout.strip():
-        run(["git", "commit", "-m", f"release: v{version}"], cwd=REPO_ROOT)
+        run(
+            ["git", "commit", "-m", f"release: v{version}"],
+            cwd=REPO_ROOT,
+            check=False,
+        )
 
     subprocess.run(
         ["git", "push", "--delete", tag],

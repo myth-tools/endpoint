@@ -1,0 +1,3 @@
+4d6a81ca70a27d179d19ae452fa70c092f93e8c63320ba7acc9e369942c70258  endpoint-cli-v0.1.2.tar.gz
+fa8d917b32afc7f6d1adb40515ebceb3e289e58308562bd710a19805e305a097  endpoint_vps-0.1.2-py3-none-any.whl
+7d795dd28a702b7a714b206b5de32342372e71fecb1fd4f3c7f8b45c62d4103a  endpoint_vps-0.1.2.tar.gz
